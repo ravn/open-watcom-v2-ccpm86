@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Independent CP/M-86 .CMD runner using Unicorn Engine (QEMU's CPU core).
+"""CP/M-86 .CMD runner using Unicorn Engine (QEMU's CPU core).
 
-Unlike cpm86run.py (my own hand-written 8086 decoder), here the actual 8086
-instruction execution is done by Unicorn/QEMU -- code I did not write -- so a
-correct result is independent confirmation that the .CMD's machine code and
-entry point are right. Only the CP/M-86 BDOS layer (INT 0E0h) is emulated by
-hooking the interrupt.
+The actual 8086 instruction execution is done by Unicorn/QEMU -- a mature,
+externally maintained CPU core -- so a correct result is independent
+confirmation that the .CMD's machine code and entry point are right. Only the
+CP/M-86 BDOS layer (INT 0E0h) is emulated by hooking the interrupt. This
+supersedes an earlier hand-written 8086 decoder (`cpm86run.py`, retired); the
+Unicorn-backed runner is the sole in-tree Python runner.
 
 This is a CPU + BDOS harness, not a full CP/M-86 machine: Unicorn provides the
 instruction set (incl. 80186+), and this file emulates the BDOS system calls a
@@ -34,7 +35,8 @@ from unicorn import (Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_INTR, UC_HOOK_CODE,
 from unicorn.x86_const import (
     UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS,
     UC_X86_REG_SP, UC_X86_REG_IP, UC_X86_REG_CX, UC_X86_REG_DX,
-    UC_X86_REG_AX, UC_X86_REG_BX,
+    UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_SI, UC_X86_REG_DI,
+    UC_X86_REG_BP,
 )
 
 import ccp
@@ -378,8 +380,39 @@ def _write_tod(uc, seg, off, base_dt, elapsed_seconds):
     return _bcd(now.second)
 
 
+def _dump_trace(buf, state, trace_n, uc):
+    """Write the collected trace ringbuffer to stderr.
+
+    Emitted on exit from run() (normal or exception) so a .CMD that produces
+    no output (e.g. the compact/large-model RUN-FAILs) can be diagnosed by its
+    last executed instructions + register state just before emu_stop.
+    """
+    kind = "all" if trace_n < 0 else f"last {trace_n}"
+    print(f"\n--- cpm86run trace ({kind}, {len(buf)} entries) ---",
+          file=sys.stderr)
+    for row in buf:
+        if row[0] == "BDOS":
+            _, func, dx, ds, cs_v, ip_v = row
+            print(f"  BDOS fn={func:3d}  CS:IP={cs_v:04x}:{ip_v:04x}  "
+                  f"DS:DX={ds:04x}:{dx:04x}", file=sys.stderr)
+        else:
+            _, regs, hexbytes, disasm = row
+            (cs_v, ip_v, ax, bx, cx, dx, si, di, bp, sp,
+             ds_, es_, ss_) = regs
+            print(f"  {cs_v:04x}:{ip_v:04x}  {hexbytes:<12s}  {disasm:<28s}"
+                  f"  AX={ax:04x} BX={bx:04x} CX={cx:04x} DX={dx:04x}"
+                  f"  SI={si:04x} DI={di:04x} BP={bp:04x} SP={sp:04x}"
+                  f"  DS={ds_:04x} ES={es_:04x} SS={ss_:04x}",
+                  file=sys.stderr)
+    err = state.get("error")
+    if err is not None:
+        print(f"  !! exit reason: {type(err).__name__}: {err}",
+              file=sys.stderr)
+    print("--- end trace ---", file=sys.stderr)
+
+
 def run(path, cmdline=None, stdin_bytes=b"", count_insns=False,
-        count_cycles=False, dump_path=None):
+        count_cycles=False, dump_path=None, trace=0):
     """Load and run a .CMD file. Returns the captured console output (str).
 
     cmdline is the command line as an operator would type it, e.g.
@@ -406,7 +439,15 @@ def run(path, cmdline=None, stdin_bytes=b"", count_insns=False,
 
     out = bytearray()
     inp = bytearray(stdin_bytes)
-    state = {"error": None, "ticks": 0, "base_dt": _clock_base()}
+    state = {"error": None, "ticks": 0, "base_dt": _clock_base(),
+             # Concurrent CP/M-86 memory manager (BDOS 128/129/130).
+             # Plain CP/M-86 has no memory manager, but compact/large-model
+             # Watcom .CMDs call M_ALLOC at startup to grab the far heap. We
+             # back it with a bump allocator in the top of our 1 MB image
+             # (above the program's load segments). _mem_next_para is the
+             # next free paragraph; it only advances -- M_FREE is a no-op.
+             "_mem_next_para": 0xC000,
+             "_mem_top_para":  0xF000}
 
     def set_al(val):
         ax = uc.reg_read(UC_X86_REG_AX) & 0xFF00
@@ -438,6 +479,10 @@ def run(path, cmdline=None, stdin_bytes=b"", count_insns=False,
         func = uc.reg_read(UC_X86_REG_CX) & 0xFF     # CL
         dx = uc.reg_read(UC_X86_REG_DX) & 0xFFFF
         ds = uc.reg_read(UC_X86_REG_DS) & 0xFFFF
+
+        if state.get("_trace_bdos") and state.get("_tracebuf") is not None:
+            cs_v = uc.reg_read(UC_X86_REG_CS); ip_v = uc.reg_read(UC_X86_REG_IP)
+            state["_tracebuf"].append(("BDOS", func, dx, ds, cs_v, ip_v))
 
         if func == 0:                                # P_TERMCPM
             uc.emu_stop()
@@ -509,11 +554,88 @@ def run(path, cmdline=None, stdin_bytes=b"", count_insns=False,
             al = _write_tod(uc, ds, dx, state["base_dt"], elapsed)
             uc.mem_write((ds << 4) + ((dx + 4) & 0xFFFF), bytes([al]))
             set_al(al)                                # AL = seconds (BCD)
+        elif func == 128:                             # M_ALLOC (Concurrent CP/M)
+            # Memory Allocation Record at DS:DX (CCP/M Programmer's Guide
+            # Table 6-5): byte 0 MDT (0=anywhere), word+2 BASE (returned),
+            # word+4 LENGTH paragraphs requested, word+6 MAX paragraphs
+            # (returned on failure). Watcom's compact/large-model crt calls
+            # this at startup to grab the far heap; plain CP/M-86 has no
+            # memory manager so we back it with a bump allocator above the
+            # program's load segments (see state init).
+            base_addr = (ds << 4) + dx
+            length = int.from_bytes(uc.mem_read(base_addr + 4, 2), "little")
+            new_next = state["_mem_next_para"] + length
+            if new_next > state["_mem_top_para"]:
+                # Not enough free paragraphs -- return failure, write MAX = free
+                free = state["_mem_top_para"] - state["_mem_next_para"]
+                uc.mem_write(base_addr + 6, free.to_bytes(2, "little"))
+                set_al(0xFF)
+            else:
+                base = state["_mem_next_para"]
+                state["_mem_next_para"] = new_next
+                uc.mem_write(base_addr + 2, base.to_bytes(2, "little"))
+                set_al(0)
+        elif func == 129:                             # M_FREE (bump: no-op)
+            set_al(0)
+        elif func == 130:                             # M_FREEALL (bump: reset)
+            state["_mem_next_para"] = 0xC000
+            set_al(0)
         else:
             uc.emu_stop()
             state["error"] = BdosUnimplemented(func)
 
     uc.hook_add(UC_HOOK_INTR, hook_intr)
+
+    # --- Trace ringbuffer (opt-in via --trace N or trace= kwarg) ------------
+    # trace == 0 : off ; trace > 0 : keep last N ; trace < 0 : keep all.
+    # Dumped to stderr on exit, so RUN-FAILs with empty stdout can be diagnosed:
+    # we see the exact last instructions + register state before emu_stop.
+    #
+    # BDOS calls are logged inline into the same stream (prefixed "BDOS") so
+    # control flow around INT 0E0h is visible. Capstone decodes the raw bytes;
+    # if capstone is unavailable we fall back to hex-only.
+    tracebuf = []
+    if trace != 0:
+        try:
+            from capstone import Cs, CS_ARCH_X86, CS_MODE_16
+            _md = Cs(CS_ARCH_X86, CS_MODE_16)
+        except Exception:
+            _md = None
+
+        def _snap():
+            cs_v = uc.reg_read(UC_X86_REG_CS); ip_v = uc.reg_read(UC_X86_REG_IP)
+            return (cs_v, ip_v,
+                    uc.reg_read(UC_X86_REG_AX), uc.reg_read(UC_X86_REG_BX),
+                    uc.reg_read(UC_X86_REG_CX), uc.reg_read(UC_X86_REG_DX),
+                    uc.reg_read(UC_X86_REG_SI), uc.reg_read(UC_X86_REG_DI),
+                    uc.reg_read(UC_X86_REG_BP), uc.reg_read(UC_X86_REG_SP),
+                    uc.reg_read(UC_X86_REG_DS), uc.reg_read(UC_X86_REG_ES),
+                    uc.reg_read(UC_X86_REG_SS))
+
+        def hook_trace(uc, address, size, user_data):
+            try:
+                code = bytes(uc.mem_read(address, size))
+            except Exception:
+                code = b""
+            if _md is not None:
+                ins = next(_md.disasm(code, address), None)
+                disasm = f"{ins.mnemonic} {ins.op_str}".strip() if ins else "?"
+            else:
+                disasm = code.hex()
+            entry = ("INSN", _snap(), code.hex(), disasm)
+            if trace < 0:
+                tracebuf.append(entry)
+            else:
+                tracebuf.append(entry)
+                if len(tracebuf) > trace:
+                    tracebuf.pop(0)
+
+        uc.hook_add(UC_HOOK_CODE, hook_trace)
+        state["_tracebuf"] = tracebuf
+        state["_trace_bdos"] = True
+    else:
+        state["_tracebuf"] = None
+        state["_trace_bdos"] = False
 
     # Deterministic virtual clock: count code bytes executed (per basic block,
     # so the overhead is far lower than a per-instruction hook).  T_GET and the
@@ -577,10 +699,12 @@ def run(path, cmdline=None, stdin_bytes=b"", count_insns=False,
 
     try:
         uc.emu_start((cs << 4) + ip, 0, count=MAX_INSNS)
-    except Exception:
-        pass
+    except Exception as e:
+        state.setdefault("error", e)
     if count_cycles and pend["insn"] is not None:   # flush trailing branch
         cyc["n"] += model.clocks(pend["insn"], taken=True)
+    if trace != 0 and tracebuf:
+        _dump_trace(tracebuf, state, trace, uc)
     if state.get("error"):
         raise state["error"]
     if dump_path:
@@ -610,19 +734,31 @@ def main(argv=None):
     argv = argv or sys.argv[1:]
     count_insns = count_cycles = False
     dump_path = None
-    while argv and argv[0] in ("--count", "-c", "--ticks", "-t", "--dump"):
+    trace = 0
+    while argv and argv[0] in ("--count", "-c", "--ticks", "-t", "--dump",
+                               "--trace"):
         if argv[0] in ("--count", "-c"):
             count_insns = True
             argv = argv[1:]
         elif argv[0] == "--dump":
             dump_path = argv[1]
             argv = argv[2:]
+        elif argv[0] == "--trace":
+            # --trace               -> last 64 instructions (default)
+            # --trace N             -> last N (N==0 means all)
+            trace = 64
+            if len(argv) > 1 and argv[1].lstrip("-").isdigit():
+                n = int(argv[1])
+                trace = -1 if n == 0 else n
+                argv = argv[2:]
+            else:
+                argv = argv[1:]
         else:
             count_cycles = True
             argv = argv[1:]
     if not argv:
         print("usage: cpm86run_unicorn.py [--count] [--ticks] [--dump FILE] "
-              "FILE.CMD [ARG ...]",
+              "[--trace [N]] FILE.CMD [ARG ...]",
               file=sys.stderr)
         return 2
     path = argv[0]
@@ -637,7 +773,7 @@ def main(argv=None):
             stdin_bytes = b""
         result = run(path, cmdline=cmdline, stdin_bytes=stdin_bytes,
                      count_insns=count_insns, count_cycles=count_cycles,
-                     dump_path=dump_path)
+                     dump_path=dump_path, trace=trace)
         if count_cycles:
             text, n, ticks = result
             sys.stdout.write(text)

@@ -201,14 +201,17 @@ released `wasm`/`wcc`/`wl` if present, else falls back to `bwasm`/`bwcc`/
 
 ## Emulation / testing
 
-Two included runners execute the actual machine code at instruction level:
+One in-tree runner executes the actual machine code at instruction level:
 
-- `cpm86run.py` — a small hand-written 8086 interpreter with a BDOS hook.
 - `cpm86run_unicorn.py` — uses **Unicorn Engine** (QEMU's CPU core), so the
   8086/80186+ instructions are decoded by independent, well-tested code; only
   the CP/M-86 BDOS layer is emulated here.
 
-Both print `Hello, CP/M-86 from Open Watcom!` for `HELLO.CMD`.
+(An earlier hand-written 8086 interpreter `cpm86run.py` has been retired —
+the Unicorn-backed runner superseded it.) For disk/file I/O that
+`cpm86run_unicorn.py` deliberately does not emulate, use `emu2`.
+
+It prints `Hello, CP/M-86 from Open Watcom!` for `HELLO.CMD`.
 
 ### Non-trivial program: Dhrystone 2.1
 
@@ -415,8 +418,7 @@ emulator demo, not a portable CP/M-86 program.
 | `DHRY.CMD` | ready-to-run Dhrystone 2.1 benchmark (prebuilt reference) |
 | `BIGDATA.CMD` | ready-to-run >64 KB data-structure checksum demo (prebuilt reference) |
 | `mkdisk-cpm86.sh` | pack the `.CMD` files into a CP/M-86 disk image (cpmtools) for full-machine emulators |
-| `cpm86run.py` | minimal hand-written 8086 interpreter + BDOS |
-| `cpm86run_unicorn.py` | independent Unicorn/QEMU runner + BDOS console group (`--count`, `--ticks`); applies P_LOAD load-time relocation |
+| `cpm86run_unicorn.py` | Unicorn/QEMU runner + BDOS console group (`--count`, `--ticks`); applies P_LOAD load-time relocation. (Supersedes the retired hand-written `cpm86run.py`.) |
 | `test_cpm86_reloc.py` | self-contained unit tests for the runner's `_apply_fixups()` load-time relocation |
 | `cycles186.py` | iAPX 186 (80186) clock-cycle estimator ("ticks") — capstone decode + clock table |
 | `bench.py` | oracle/baseline harness: `measure` / `compare` / `baseline` (DR C = 1.00× baseline) |

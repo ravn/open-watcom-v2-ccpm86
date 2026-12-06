@@ -15,7 +15,8 @@ disk controllers, the CCP shell, or MP/M multitasking.
 
 The CPU itself is provided by Unicorn (QEMU core) in `cpm86run_unicorn.py`;
 this plan is about the CP/M-86 **operating-environment** layer on top of it.
-`cpm86run.py` (our own decoder) stays as a lightweight secondary check.
+An earlier hand-written 8086 decoder (`cpm86run.py`) has been retired; the
+Unicorn-backed runner is the sole in-tree Python runner.
 
 ## Key facts extracted from the System Guide
 
@@ -214,8 +215,8 @@ Note: the Guide's fn-19 text says "periods of *next* second" — a typo for the
   SETSEC/READ/WRITE/SECTRAN, directory + allocation vector.
 
 ### Phase 5 — Harness, regression, and OW integration
-- Golden-output regression tests for every sample `.CMD`; run both
-  `cpm86run.py` and `cpm86run_unicorn.py` and diff their output.
+- Golden-output regression tests for every sample `.CMD` via
+  `cpm86run_unicorn.py`; cross-check disk-using programs against `emu2`.
 - Once the OW toolchain is built, link real compiler output natively
   (`owcc -bcpm86` / `wl format cpm86`) and feed it through the emulator.
 - Optionally cross-check against a full-machine emulator (86Box / PCem) for a
