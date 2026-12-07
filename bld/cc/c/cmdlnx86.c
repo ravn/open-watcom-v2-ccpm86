@@ -66,6 +66,9 @@
 #endif
 
 static bool     nd_used = false;
+#if _CPU == 8086
+static bool     IsCPM86 = false;
+#endif
 
 void CmdSysInit( void )
 {
@@ -90,6 +93,10 @@ void CmdSysInit( void )
 static char *setTargetSystem( OPT_STORAGE *data )
 {
     char *target_name = NULL;
+
+#if _CPU == 8086
+    IsCPM86 = false;
+#endif
 
     /*
      * -bt specify a build target name
@@ -171,6 +178,7 @@ static char *setTargetSystem( OPT_STORAGE *data )
              * __CPM86__ so source can tell the two apart with #ifdef __CPM86__.
              */
             TargetSystem = TS_DOS;
+            IsCPM86 = true;
 #endif
         } else if( strcmp( target_name, "NETWARE" ) == 0 ) {
             TargetSystem = TS_NETWARE;
@@ -318,6 +326,13 @@ static void setIntelArchitecture( OPT_STORAGE *data )
      */
     switch( data->intel_fpu_model ) {
     case OPT_ENUM_intel_fpu_model_default:
+#if _CPU == 8086
+        if( IsCPM86 ) {
+            SET_FPU_FPC( ProcRevision );
+            CompFlags.op_switch_used = false;
+            break;
+        }
+#endif
     case OPT_ENUM_intel_fpu_model_fpi:
 #if _CPU == 386
         if( TargetSystem != TS_WINDOWS ) {
@@ -1192,6 +1207,7 @@ static void Define_Memory_Model( OPT_STORAGE *data )
         TargetSwitches &= ~(CGSW_X86_FLOATING_FS | CGSW_X86_FLOATING_GS);
     }
 
+    AUXLIB_Name[0] = '\0';
 #if _CPU == 8086
     strcpy( CLIB_Name, "1clib?" );
     if( CompFlags.bm_switch_used ) {
@@ -1250,6 +1266,12 @@ static void Define_Memory_Model( OPT_STORAGE *data )
 #endif
     *strchr( CLIB_Name, '?' ) = lib_model;
     *strchr( MATHLIB_Name, '?' ) = lib_model;
+#if _CPU == 8086
+    if( IsCPM86 ) {
+        strcpy( AUXLIB_Name, "6cpm86?" );
+        *strchr( AUXLIB_Name, '?' ) = lib_model;
+    }
+#endif
 }
 
 void CmdSysAnalyse( OPT_STORAGE *data )

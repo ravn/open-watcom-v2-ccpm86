@@ -617,6 +617,9 @@ static void addDefaultLibs( void )
         if( _HAS_ANY_MAIN
           || CompFlags.pragma_library
           || CompFlags.emit_all_default_libs ) {
+            if( AUXLIB_Name[0] != '\0' ) {
+                AddLibraryName( AUXLIB_Name + 1, AUXLIB_Name[0] );
+            }
             AddLibraryName( CLIB_Name + 1, CLIB_Name[0] );
         }
         if( CompFlags.pgm_used_8087

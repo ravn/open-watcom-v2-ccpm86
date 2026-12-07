@@ -305,6 +305,7 @@ global char         __Date[12];         /* "MMM DD YYYY" for __DATE__ macro */
 
 global int          LoopDepth;          /* current nesting of loop constructs */
 global char         CLIB_Name[10];      /* "1CLIBMT3x" */
+global char         AUXLIB_Name[12];    /* "6cpm86x" */
 global char         MATHLIB_Name[10];   /* "5MATHx" or "8MATH87x" */
 global char         *EmuLib_Name;       /* "9emu87" for -fpi, "9noemu87" for -fpi */
 
