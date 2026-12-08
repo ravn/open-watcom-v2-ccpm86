@@ -80,8 +80,13 @@ _DATA   segment word public 'DATA'
         public  __nullarea
 __nullarea      dw      16 dup(0101h)   ; null-pointer check area (outside Base Page)
 
-_pgmname        db      0               ; CP/M-86 Base Page carries no argv[0]
+; TODO(#39): CP/M-86 Base Page carries no argv[0]; CCP/M-86 environment at
+; DS:2Ch may contain the program name but is not yet extracted.
+_pgmname        db      0
 _cmdline_buf    db      128 dup(0)      ; NUL-terminated copy of DS:0081h tail
+
+        public  "C",_HShift
+_HShift         db      12              ; huge-pointer normalization shift (real-mode)
 _DATA   ends
 
 DATA    segment word public 'DATA'

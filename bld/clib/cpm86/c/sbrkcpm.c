@@ -38,6 +38,8 @@
 #include "heap.h"
 #include "heapacc.h"
 
+/* TODO(#36): arena size is a compile-time constant; OPTION NEARHEAP= not yet
+   wired. Extend loadcpm86.c + cmdcpm86.c for linker-driven sizing. */
 #if defined(__COMPACT__) || defined(__LARGE__) || defined(__HUGE__)
 #define CPM_NEAR_ARENA_BYTES    4096u
 #else

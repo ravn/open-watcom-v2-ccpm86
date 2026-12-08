@@ -55,6 +55,19 @@ New in this cycle:
   `cpm86run_unicorn.py` is the sole in-tree Python runner; disk/file I/O
   is covered by `emu2`. Documentation references updated accordingly.
 
+## Huge memory model (-mh)
+
+**`__PIA` / `__PIS` now in `clibl.lib`** (huge model uses `clibl.lib`).
+Watcom's huge memory model requires `__PIA` / `__PIS` (pointer-integer
+arithmetic — far-pointer normalization using the 12-bit real-mode
+`_HShift` constant) for programs that do pointer arithmetic on huge
+pointers. These symbols were previously absent from the library, causing
+huge-model `argv`-parsing programs to fail to link. `pia.obj` is now
+assembled and archived alongside `pts.obj` / `hshift.obj`.
+
+The test matrix is now **40 PASS / 0 FAIL / 2 SKIP** across all five
+models (s/m/c/l/h), up from 39/0/3.
+
 ## Scope of Unicorn runner
 
 `cpm86run_unicorn.py` is deliberately a **CPU + BDOS harness**, not a full

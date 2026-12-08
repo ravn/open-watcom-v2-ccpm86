@@ -214,20 +214,19 @@ SCANF_ORACLE="n=2 f=314159 i=42"
 for m in $MODELS; do
     # Build+install the model's clib+libm if absent (or always, with BUILD=1),
     # so this gate is one command. Set BUILD=0 to require a prior build-lib.sh.
+    # Huge model (h) shares clibl.lib with large (l); build as l if clibl.lib absent.
+    m_build="$m"; [ "$m" = h ] && m_build=l
     if [ "${BUILD:-auto}" = 1 ] || { [ "${BUILD:-auto}" != 0 ] && [ ! -f "$LIBDIR/$(model_lib "$m")" ]; }; then
-        echo ">> building clib+libm for model $m ..."
-        OUTDIR="build-lib-$m" MODEL="$m" bash build-lib.sh >"$WORK/build-$m.log" 2>&1 \
-            || { echo "!! build-lib.sh MODEL=$m FAILED -- see $WORK/build-$m.log"; grep -E 'Error!' "$WORK/build-$m.log" | grep -v '0 errors' | head; exit 1; }
+        echo ">> building clib+libm for model $m_build ..."
+        OUTDIR="build-lib-$m_build" MODEL="$m_build" bash build-lib.sh >"$WORK/build-$m_build.log" 2>&1 \
+            || { echo "!! build-lib.sh MODEL=$m_build FAILED -- see $WORK/build-$m_build.log"; grep -E 'Error!' "$WORK/build-$m_build.log" | grep -v '0 errors' | head; exit 1; }
     fi
     [ -f "$LIBDIR/$(model_lib "$m")" ] || { echo "!! missing $(model_lib "$m") -- run 'MODEL=$m bash build-lib.sh' first"; exit 1; }
     # Huge model (h) shares clibl.lib with large; run only the huge smoke-test
     # + argv rather than duplicating the full suite.
     if [ "$m" = h ]; then
         run_hugemodel "$m"
-        # argv test for huge model: __PIA (pointer integer arithmetic for
-        # far-pointer normalization) is not yet in cpm86h.lib -- KNOWN_ISSUE.
-        # Run the test but skip on link failure rather than marking it a hard fail.
-        _rec "$m  argv  SKIP  (__PIA missing from cpm86h.lib -- add cgsupp)"; skip=$((skip+1))
+        run_argv "$m"
         continue
     fi
     run_test "$m" heap   heaptest.c  uni  exact  "$HEAP_ORACLE"

@@ -15,6 +15,11 @@
 !inject sbrkcpm.obj     d16
 !inject setenvcpm.obj   d16
 
+# cgsupp pointer-arithmetic and pointer-conversion support (huge/large model)
+!inject pia.obj         d16
+!inject ptc.obj         d16
+!inject pts.obj         d16
+
 !include ../../../../objlist.mif
 
 clockcpm_opts  = -I"$(clib_dir)/time/h"
