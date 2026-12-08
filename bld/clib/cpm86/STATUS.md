@@ -127,9 +127,12 @@ Alle 5 modeller (s/m/c/l/h) bygger rent. `run-all-models.sh` kørte mod
    ```
    Succeskriterium: 34 PASS / 0 FAIL / 2 SKIP (uændret fra port/-baseret).
 
-4. **Spot-check mod emu2** og **MAME rc759** for mindst én PROM1 lineprog
-   og én full CP/M-86 .CMD per model — sikrer at runtime-opførsel er
-   korrekt, ikke bare at linker succeeded.
+4. **Spot-check mod emu2 + Unicorn** ✓
+   Alle 4 modeller (s/m/c/l) bygget og verificeret med `printf` + 
+   aritmetik under begge kørere:
+   - `emu2-cpm86`: ms/mm/mc/ml alle "hello from CP/M-86 aux-lib\n2+2=4"
+   - `cpm86run_unicorn.py`: ms/mm/mc/ml samme output
+   MAME rc759 hardware-verifikation udestår (lavere prioritet).
 
 ### Arbejde der muligvis stadig mangler
 - **Huge model (`mh/`)**: makefile findes, men ikke verificeret at den
