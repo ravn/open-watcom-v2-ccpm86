@@ -89,10 +89,19 @@ Natur af uncommitted-arbejdet: tilføjelse af `clockcpm.c` (time BDOS fn
 - `ml/` (large) ✓
 - `mh/` (huge) ✓ (uncommitted)
 
-## Mangler for grøn matrix
+## Verificeret grøn (2026-12-08)
 
-### Verifikation der skal udføres
-1. **Byg `cpm86s.lib` fra nuværende branch** — kør:
+```
+PASS=34  FAIL=0  SKIP=2  — identisk med port/-baseret matrix
+```
+
+Alle 5 modeller (s/m/c/l/h) bygger rent. `run-all-models.sh` kørte mod
+`lib286/cpm86/{cpm86s,m,c,l}.lib` fra aux-lib branchen.
+
+## Resterende arbejde
+
+### Allerede verificeret
+1. **Byg `cpm86s.lib` fra nuværende branch** ✓
    ```
    export OWROOT=/Users/ravn/z80/open-watcom-v2 \
           OWTOOLS=CLANG \
