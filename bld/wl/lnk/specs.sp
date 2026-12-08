@@ -438,6 +438,7 @@ system begin cpm86
 :elsesegment Pwlsystem
     option osname='CP/M-86'
     libpath '%WATCOM%/lib286'
+    libpath '%WATCOM%/lib286/cpm86'
     libpath '%WATCOM%/lib286/dos'
     option dosseg
     format cpm86

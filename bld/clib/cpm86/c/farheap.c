@@ -33,7 +33,9 @@
 #include "variety.h"
 #include <stddef.h>
 #include <stdlib.h>
+#include <string.h>
 #include <malloc.h>
+#include <i86.h>
 #include "heap.h"
 #include "tinycpm.h"
 
@@ -47,8 +49,8 @@ static unsigned __cpm86_fh_base_seg = 0;
 static unsigned __cpm86_fh_total_paras = 0;
 static unsigned __cpm86_fh_used_paras = 0;
 
-/* Placed in FAR_DATA after application far objects to locate Extra heap start. */
-static unsigned char __far __cpm86_fh_data_end_marker;
+/* Sentinel in FAR_END (fhend.asm), placed after all FAR_DATA / FAR_BSS. */
+extern unsigned char __far __cpm86_fh_data_end_marker;
 
 struct __cpm86_mpb {
     unsigned start;
@@ -64,15 +66,13 @@ static int      __cpm86_fh_fn128_seen = 0;
 
 static unsigned __cpm86_fh_marker_paras( void )
 {
-    union {
-        unsigned char __far *p;
-        unsigned             w[2];
-    } u;
-    unsigned off;
+    void __far *p = (void __far *)&__cpm86_fh_data_end_marker;
+    unsigned    seg = _FP_SEG( p );
+    unsigned    off = _FP_OFF( p );
 
-    u.p = &__cpm86_fh_data_end_marker;
-    off = u.w[0] + 1;
-    return( (off + 15) >> 4 );
+    if( seg < __cpm86_fh_base_seg )
+        return( 0 );
+    return( (seg - __cpm86_fh_base_seg) + ((off + 1u + 15u) >> 4) );
 }
 
 static void __cpm86_fh_init( void )
@@ -193,4 +193,87 @@ int __FreeSeg( __segment seg )
 {
     (void)seg;
     return( -1 );
+}
+
+static int only_one_bit( size_t x )
+{
+    if( x == 0 )
+        return( 0 );
+    return( (x & (x - 1)) == 0 );
+}
+
+/*
+ * Allocate a >64K huge block from BDOS M_ALLOC (fn 128) or Extra-group tail,
+ * overriding OW's DOS haloc.c (which calls TinyAllocBlock / INT 21h).
+ */
+_WCRTLINK void_hptr halloc( long numb, size_t size )
+{
+    static struct __cpm86_mpb __near mpb;
+    unsigned long amount;
+    unsigned      num_of_paras;
+    unsigned      rem;
+    unsigned      seg;
+    void_hptr     start;
+    char _WCHUGE *hp;
+
+    if( numb <= 0 )
+        return( NULL );
+    amount = (unsigned long)numb * (unsigned long)size;
+    if( amount == 0 || amount >= 0x100000UL )
+        return( NULL );
+    if( amount > 0x10000UL && !only_one_bit( size ) )
+        return( NULL );
+
+    num_of_paras = (unsigned)((amount + 15UL) >> 4);
+    seg = 0;
+
+    if( __cpm86_fh_dynamic >= 0 ) {
+        unsigned bx;
+
+        mpb.start = 0;
+        mpb.min   = num_of_paras;
+        mpb.max   = num_of_paras;
+        mpb.pdadr = 0;
+        mpb.flags = 0;
+        bx = _cpm_bdos_bx( BD_MALLOC, (unsigned)(void __near *)&mpb );
+        if( bx != 0xFFFF && mpb.start != 0 ) {
+            __cpm86_fh_dynamic = 1;
+            seg = mpb.start;
+        } else if( bx == 0xFFFF ) {
+            __cpm86_fh_fn128_seen = 1;
+            __cpm86_fh_dynamic = 1;
+        } else if( __cpm86_fh_dynamic == 0 ) {
+            __cpm86_fh_dynamic = -1;
+        }
+    }
+
+    if( seg == 0 ) {
+        if( __cpm86_fh_dynamic == 1 )
+            return( NULL );
+        if( __cpm86_fh_base_seg == 0 )
+            __cpm86_fh_init();
+        if( num_of_paras > __cpm86_fh_total_paras - __cpm86_fh_used_paras )
+            return( NULL );
+        seg = __cpm86_fh_base_seg + __cpm86_fh_used_paras;
+        __cpm86_fh_used_paras += num_of_paras;
+    }
+
+    start = (void_hptr)_MK_FP( seg, 0 );
+    hp = (char _WCHUGE *)start;
+    rem = num_of_paras;
+    while( rem > 0 ) {
+        unsigned chunk = rem < 0x0800u ? (rem << 4) : 0x8000u;
+
+        _fmemset( (void __far *)hp, 0, chunk );
+        if( rem < 0x0800u )
+            break;
+        hp += chunk;
+        rem -= 0x0800u;
+    }
+    return( start );
+}
+
+_WCRTLINK void hfree( void_hptr p )
+{
+    (void)p;
 }

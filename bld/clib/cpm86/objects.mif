@@ -1,18 +1,23 @@
 #                       d16 d32 dpm nt  nta ntp ntm nvc ncl nvl nll o16 o32 q16 q32 w16 w32 l32 lpc lmp rdu rdk
 #==============================================================================================================
 !inject abortcpm.obj    d16
+!inject clockcpm.obj    d16
 !inject cstrtcpm.obj    d16
+!inject direntcpm.obj   d16
 !inject envcpm.obj      d16
 !inject farheap.obj     d16
 !inject fcbio.obj       d16
 !inject fesoft.obj      d16
+!inject fhend.obj       d16
 !inject filecpm.obj     d16
 !inject fpsoft086.obj   d16
 !inject gtctmcpm.obj    d16
 !inject sbrkcpm.obj     d16
+!inject setenvcpm.obj   d16
 
 !include ../../../../objlist.mif
 
+clockcpm_opts  = -I"$(clib_dir)/time/h"
 cstrtcpm_opts  = -I"$(clib_dir)/startup/h"
 envcpm_opts    = -I"$(clib_dir)/handleio/h" -I"$(clib_dir)/mbyte/h"
 farheap_opts   = -I"$(clib_dir)/heap/h" -I"$(clib_dir)/startup/h"

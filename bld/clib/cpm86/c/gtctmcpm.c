@@ -47,7 +47,7 @@ static int _bcd2( unsigned char b )
 
 int _WCNEAR __getctime( struct tm *ti )
 {
-    static struct _cpm_tod __near tod;
+    struct _cpm_tod tod;
     unsigned char                 secbcd;
 
     if( (_cpm_bdos( BD_VERSION, 0 ) & 0xFF) < 0x30 ) {
@@ -64,7 +64,7 @@ int _WCNEAR __getctime( struct tm *ti )
     tod.day  = 0;
     tod.hour = 0;
     tod.min  = 0;
-    secbcd = _cpm_bdos( BD_GETTIME, (unsigned)(size_t)&tod );
+    secbcd = _cpm_fbdos( BD_GETTIME, &tod );
 
     ti->tm_sec   = _bcd2( secbcd );
     ti->tm_min   = _bcd2( tod.min );

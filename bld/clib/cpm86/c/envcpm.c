@@ -38,21 +38,11 @@
 #include <conio.h>
 #include <process.h>
 #include <direct.h>
-#include <signal.h>
 #include "clibsupp.h"
 #include "iomode.h"
 #include "getcpdos.h"
 #include "getltdos.h"
 #include "tinycpm.h"
-
-_WCRTDATA char      ** _WCDATA environ = NULL;
-_WCRTDATA wchar_t   ** _WCDATA _wenviron = NULL;
-
-_WCRTLINK char *getenv( const char *name )
-{
-    (void)name;
-    return( NULL );
-}
 
 _WCRTLINK pid_t getpid( void )
 {
@@ -75,13 +65,6 @@ _WCRTLINK char *getcwd( char *buf, size_t size )
     }
     buf[0] = '\0';
     return( buf );
-}
-
-_WCRTLINK __sig_func signal( int sig, __sig_func func )
-{
-    (void)sig;
-    (void)func;
-    return( (__sig_func)0 );
 }
 
 _WCRTLINK int __clib_set_binary( int handle )
