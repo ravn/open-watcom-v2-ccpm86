@@ -2,7 +2,7 @@
 *
 *                            Open Watcom Project
 *
-* Copyright (c) 2026      The Open Watcom Contributors. All Rights Reserved.
+* Copyright (c) 2002-2026 The Open Watcom Contributors. All Rights Reserved.
 *
 *  ========================================================================
 *
@@ -59,7 +59,7 @@ extern unsigned char _cpm_bdos( unsigned char fn, unsigned param );
     "int 0E0h"                  \
     __parm   [__cl] [__dx]      \
     __value  [__al]             \
-    __modify [__ax __bx __cx __dx __es];
+    __modify __exact [__ax __bx __cx __dx __es];
 
 /* Far-FCB BDOS gateway: loads DS from far pointer segment for compact/large. */
 extern unsigned char _cpm_fbdos( unsigned char fn, void __far *fcb );
@@ -71,7 +71,7 @@ extern unsigned char _cpm_fbdos( unsigned char fn, void __far *fcb );
     "pop  ds"                   \
     __parm   [__cl] [__es __dx] \
     __value  [__al]             \
-    __modify [__ax __bx __cx __dx __es];
+    __modify __exact [__ax __bx __cx __dx __es];
 
 /* BDOS gateway returning BX (used by M_ALLOC fn 128). */
 extern unsigned _cpm_bdos_bx( unsigned char fn, unsigned param );
@@ -79,21 +79,21 @@ extern unsigned _cpm_bdos_bx( unsigned char fn, unsigned param );
     "int 0E0h"                  \
     __parm   [__cl] [__dx]      \
     __value  [__bx]             \
-    __modify [__ax __bx __cx __dx __es];
+    __modify __exact [__ax __bx __cx __dx __es];
 
 extern unsigned char _cpm_conin( void );
 #pragma aux _cpm_conin =        \
     "mov cl,1"                  \
     "int 0E0h"                  \
     __value  [__al]             \
-    __modify [__ax __bx __cx __dx __es];
+    __modify __exact [__ax __bx __cx __dx __es];
 
 extern void _cpm_conout( int c );
 #pragma aux _cpm_conout =       \
     "mov cl,2"                  \
     "int 0E0h"                  \
     __parm   [__dx]             \
-    __modify [__ax __bx __cx __es];
+    __modify __exact [__ax __bx __cx __es];
 
 extern void _cpm_reset( unsigned char code );
 #pragma aux _cpm_reset =        \
@@ -101,12 +101,12 @@ extern void _cpm_reset( unsigned char code );
     "xor cl,cl"                 \
     "int 0E0h"                  \
     __parm   [__dl]             \
-    __modify [__ax __cx __dx];
+    __modify __exact [__ax __cx __dx];
 
 extern unsigned _cpm_getds( void );
 #pragma aux _cpm_getds =        \
     "mov ax,ds"                 \
     __value  [__ax]             \
-    __modify [__ax];
+    __modify __exact [__ax];
 
 #endif
