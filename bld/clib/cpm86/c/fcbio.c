@@ -641,8 +641,9 @@ int _WCNEAR __close( int handle )
         return( -1 );
     }
     if( !fp->is_con ) {
-        if( fp->wrote )
+        if( fp->writable ) {    /* always close writable FCBs (fp->wrote==0 for empty files) */
             _cpm_fbdos( BD_CLOSE, (void __far *)&fp->fcb[0] );
+        }
         if( fp->wrote && !fp->text && __cpm_os_has_lrbc() ) {
             unsigned char lrbc = (unsigned char)(fp->len & 0x7F);
             if( lrbc != 0 ) {
