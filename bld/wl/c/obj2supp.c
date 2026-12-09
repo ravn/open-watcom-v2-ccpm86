@@ -1128,9 +1128,9 @@ static void PatchData( fix_relo_data *fix )
              * segment (FIX_ABS, e.g. a hard-coded 0xB800) has no group and is
              * left as-is.  formatBaseReloc() captures the matching fixup. */
             if( fix->type & FIX_ABS ) {
-                MPUT_16_UN( data, fix->tgt_addr.seg );
+                MPUT_16_UN( data, fix->target_addr.seg );
             } else {
-                MPUT_16_UN( data, CPM86GroupRelPara( fix->tgt_addr.seg ) );
+                MPUT_16_UN( data, CPM86GroupRelPara( fix->target_addr.seg ) );
             }
             return;
         }
@@ -1362,7 +1362,7 @@ static bool formatBaseReloc( fix_relo_data *fix, target_spec *target, segdata *s
     /* unused parameters */ (void)target;
 
     ftype = fix->type & (FIX_OFFSET_MASK | FIX_BASE);
-    target = fix->tgt_addr;
+    target = fix->target_addr;
 #ifdef _CPM86
     if( FmtData.type & MK_CPM86 ) {
         /* Capture the cross-group far SEGMENT reference as a P_LOAD fixup

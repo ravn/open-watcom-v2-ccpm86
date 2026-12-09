@@ -171,10 +171,10 @@ static offset cpm86GroupImgPara( group_entry *target )
  * paragraph offset is the running sum of CMD_PARAS(CalcGroupSize()) over the
  * preceding non-empty groups of the SAME class category.
  *
- * NB: wlink's own frame numbers (group->grp_addr.seg) are NOT this value --
+ * NB: wlink's own frame numbers (group->addr.seg) are NOT this value --
  * for `-mm -zm` they increment by 1 per segment regardless of size, so a
  * 54-byte cpmmain_TEXT (4 paragraphs) is followed by add7_TEXT at frame+1 yet
- * its image sits 4 paragraphs later.  Deriving the paragraph from grp_addr.seg
+ * its image sits 4 paragraphs later.  Deriving the paragraph from addr.seg
  * (the original approach) mislocated every multi-paragraph function's far
  * target; walking the layout is the authoritative source. */
 {
