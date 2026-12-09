@@ -1362,7 +1362,7 @@ static bool formatBaseReloc( fix_relo_data *fix, target_spec *target, segdata *s
     /* unused parameters */ (void)target;
 
     ftype = fix->type & (FIX_OFFSET_MASK | FIX_BASE);
-    target = fix->target_addr;
+    target_addr = fix->target_addr;
 #ifdef _CPM86
     if( FmtData.type & MK_CPM86 ) {
         /* Capture the cross-group far SEGMENT reference as a P_LOAD fixup
@@ -1376,7 +1376,7 @@ static bool formatBaseReloc( fix_relo_data *fix, target_spec *target, segdata *s
             offset      seg_off;
 
             seg_off = fix->loc_addr.off + OffsetSizes[FIX_GET_OFFSET( fix->type )];
-            AddCPM86Fixup( fix->loc_addr.seg, seg_off, target.seg );
+            AddCPM86Fixup( fix->loc_addr.seg, seg_off, target_addr.seg );
         }
         return( false );
     }
