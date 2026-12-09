@@ -576,6 +576,12 @@ _WCRTLINK int _sopen( const char *name, int mode, int shflag, ... )
     if( i >= DISK_MAX )
         return( -1 );                               /* too many open files */
     fp = &dfiles[i];
+    /* Invalidate the global record cache when a slot is reused.  After a file
+       closes, cache_fp still points at this dfile_t address; a new file on the
+       same slot would get a stale cache hit on the first record (rc == 0 when
+       the previous file's last record number matches). */
+    if( cache_fp == fp )
+        cache_fp = NULL;
 
     /* Console device (fopen("CON")): no FCB, no BDOS OPEN/MAKE -- just mark it a
        console and route __qread/__qwrite to the BDOS console. It always "opens";
