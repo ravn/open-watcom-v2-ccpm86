@@ -107,6 +107,24 @@ typedef struct {
 } symbol_die;
 
 typedef struct {
+    unsigned_8  abbrev_code;
+    unsigned_16 off;
+    unsigned_8  isexternal;
+//    char      name[1];
+} symbol_die_16;
+
+typedef struct {
+    unsigned_16 offset;
+    unsigned_16 segment;
+    unsigned_16 length;
+} segmented_arange_tuple_16;
+
+typedef struct {
+    unsigned_16 offset;
+    unsigned_16 length;
+} flat_arange_tuple_16;
+
+typedef struct {
     unsigned_8  len_u8;
     unsigned_8  loc_op;
     unsigned_16 seg;
@@ -127,7 +145,7 @@ static char SegmentedStandardAbbrevs[] = {
     DW_CHILDREN_yes,
     DW_AT_name,         DW_FORM_string,
     DW_AT_producer,     DW_FORM_string,
-    DW_AT_stmt_list,    DW_FORM_ref_addr,
+    DW_AT_stmt_list,    DW_FORM_data4,
     0,                  0,
     CU_NOLINE_ABBREV_CODE,
     DW_TAG_compile_unit,
@@ -150,7 +168,8 @@ static char SegmentedStandardAbbrevs[] = {
     DW_AT_external,     DW_FORM_flag,
     DW_AT_segment,      DW_FORM_block1,
     DW_AT_name,         DW_FORM_string,
-    0,                  0
+    0,                  0,
+    0
 };
 
 static char FlatStandardAbbrevs[] = {
@@ -159,7 +178,7 @@ static char FlatStandardAbbrevs[] = {
     DW_CHILDREN_yes,
     DW_AT_name,         DW_FORM_string,
     DW_AT_producer,     DW_FORM_string,
-    DW_AT_stmt_list,    DW_FORM_ref_addr,
+    DW_AT_stmt_list,    DW_FORM_data4,
     0,                  0,
     CU_NOLINE_ABBREV_CODE,
     DW_TAG_compile_unit,
@@ -180,7 +199,8 @@ static char FlatStandardAbbrevs[] = {
     DW_AT_low_pc,       DW_FORM_addr,
     DW_AT_external,     DW_FORM_flag,
     DW_AT_name,         DW_FORM_string,
-    0,                  0
+    0,                  0,
+    0
 };
 
 #include "poppck.h"
@@ -196,6 +216,32 @@ void DwarfInit( void )
         SectionTable[index].vm_ptr = 0;
         SectionTable[index].size = 0;
         SectionTable[index].start = 0;
+    }
+}
+
+static unsigned_8 WlinkTargetAddrSize( void )
+/*******************************************/
+{
+    if( FmtData.type & MK_16BIT ) {
+        return( sizeof( unsigned_16 ) );
+    }
+    return( sizeof( offset ) );
+}
+
+static unsigned ArangeTupleSize( void )
+/*************************************/
+{
+    if( FmtData.type & MK_16BIT ) {
+        if( FmtData.type & MK_SEGMENTED ) {
+            return( sizeof( segmented_arange_tuple_16 ) );
+        } else {
+            return( sizeof( flat_arange_tuple_16 ) );
+        }
+    }
+    if( FmtData.type & MK_SEGMENTED ) {
+        return( sizeof( segmented_arange_tuple ) );
+    } else {
+        return( sizeof( flat_arange_tuple ) );
     }
 }
 
@@ -314,11 +360,7 @@ void DwarfStoreAddrInfo( mod_entry *mod )
         if( mod->u3.d->arange.size > 0 ) {
             mod->u3.d->arange.u.vm_offs = SectionTable[SECT_DEBUG_ARANGE].size;
             mod->u3.d->arange.size += sizeof( arange_prologue );
-            if( FmtData.type & MK_SEGMENTED ) {
-                mod->u3.d->arange.size += sizeof( segmented_arange_tuple );
-            } else {
-                mod->u3.d->arange.size += sizeof( flat_arange_tuple );
-            }
+            mod->u3.d->arange.size += ArangeTupleSize();
             SectionTable[SECT_DEBUG_ARANGE].size += mod->u3.d->arange.size;
         }
     }
@@ -344,7 +386,7 @@ void DwarfAddModule( mod_entry *mod, section *sect )
             arange_hdr.length = mod->u3.d->arange.size - sizeof( unsigned_32 );
             arange_hdr.version = 2;
             arange_hdr.debug_offset = mod->u3.d->pubsym.u.vm_offs + SectionTable[SECT_DEBUG_INFO].start;
-            arange_hdr.offset_size = sizeof( offset );
+            arange_hdr.offset_size = WlinkTargetAddrSize();
             if( FmtData.type & MK_SEGMENTED ) {
                 arange_hdr.segment_size = sizeof( segment );
             } else {
@@ -358,7 +400,7 @@ void DwarfAddModule( mod_entry *mod, section *sect )
         compuhdr.length = mod->u3.d->pubsym.size - sizeof( unsigned_32 );
         compuhdr.version = 2;
         compuhdr.abbrev_offset = SectionTable[SECT_DEBUG_ABBREV].start;
-        compuhdr.addr_size = sizeof( offset );
+        compuhdr.addr_size = WlinkTargetAddrSize();
         PutInfo( mod->u3.d->pubsym.u.vm_ptr, (void *)&compuhdr, sizeof( comp_unit_prologue ) );
         mod->u3.d->pubsym.u.vm_ptr += sizeof( comp_unit_prologue );
         /* output abbrev code */
@@ -427,11 +469,7 @@ void DwarfGenModule( void )
         return;
     if( CurrMod->u3.d->arange.size > 0 ) {
         // write out terminator arange
-        if( FmtData.type & MK_SEGMENTED ) {
-            size = sizeof( segmented_arange_tuple );
-        } else {
-            size = sizeof( flat_arange_tuple );
-        }
+        size = ArangeTupleSize();
         PutInfoNulls( CurrMod->u3.d->arange.u.vm_ptr, size );
     }
     // write out terminator pubsym
@@ -473,7 +511,11 @@ void DwarfDefClass( class_entry *class, unsigned_32 size )
 void DwarfAddGlobal( symbol *sym )
 /********************************/
 {
-    CurrMod->u3.d->pubsym.size += strlen( sym->name.u.ptr ) + sizeof( symbol_die ) + 1;
+    unsigned die_size = (FmtData.type & MK_16BIT)
+                        ? sizeof( symbol_die_16 )
+                        : sizeof( symbol_die );
+
+    CurrMod->u3.d->pubsym.size += strlen( sym->name.u.ptr ) + die_size + 1;
     if( FmtData.type & MK_SEGMENTED ) {
         CurrMod->u3.d->pubsym.size += sizeof( symbol_seg );
     }
@@ -503,28 +545,43 @@ static offset GetLinearGroupOffset( group_entry *group )
 void DwarfGenGlobal( symbol *sym, section *sect )
 /******************************************************/
 {
-    symbol_die  die;
-    symbol_seg  symseg;
-    virt_mem    vmem_addr;
-    size_t      len;
+    symbol_die      die;
+    symbol_die_16   die16;
+    symbol_seg      symseg;
+    virt_mem        vmem_addr;
+    size_t          len;
+    unsigned_8      abbrev_code;
+    unsigned_8      isexternal;
+    offset          off;
 
     /* unused parameters */ (void)sect;
 
     if( (CurrMod->flags_mod & MOD_DBI_SEEN) == 0 ) {
         if( ( sym->p.seg == NULL )
           || ( sym->p.seg->iscode ) ) {
-            die.abbrev_code = LABEL_ABBREV_CODE;
+            abbrev_code = LABEL_ABBREV_CODE;
         } else {
-            die.abbrev_code = VARIABLE_ABBREV_CODE;
+            abbrev_code = VARIABLE_ABBREV_CODE;
         }
         vmem_addr = CurrMod->u3.d->pubsym.u.vm_ptr;
-        die.off = sym->addr.off;
+        off = sym->addr.off;
         if( FmtData.type & (MK_PE | MK_QNX_FLAT | MK_ELF) ) {
-            die.off += GetLinearGroupOffset( sym->p.seg->u.leader->group );
+            off += GetLinearGroupOffset( sym->p.seg->u.leader->group );
         }
-        die.isexternal = ( (sym->info & SYM_STATIC) == 0 );
-        PutInfo( vmem_addr, &die, sizeof( symbol_die ) );
-        vmem_addr += sizeof( symbol_die );
+        isexternal = ( (sym->info & SYM_STATIC) == 0 );
+        if( FmtData.type & MK_16BIT ) {
+            die16.abbrev_code = abbrev_code;
+            die16.off = (unsigned_16)off;
+            die16.isexternal = isexternal;
+            PutInfo( vmem_addr, &die16, sizeof( symbol_die_16 ) );
+            vmem_addr += sizeof( symbol_die_16 );
+        } else {
+            die.abbrev_code = abbrev_code;
+            die.off = off;
+            die.isexternal = isexternal;
+            PutInfo( vmem_addr, &die, sizeof( symbol_die ) );
+            vmem_addr += sizeof( symbol_die );
+        }
         if( FmtData.type & MK_SEGMENTED ) {
             symseg.len_u8 = 3;
             symseg.loc_op = DW_OP_const2u;
@@ -630,11 +687,7 @@ static void DwarfAddAddrAdd( segdata *sdata, offset delta, offset size,
 
     if( isnewmod
       && (sdata->o.mod->flags_mod & MOD_DBI_SEEN) == 0 ) {
-        if( FmtData.type & MK_SEGMENTED ) {
-            sdata->o.mod->u3.d->arange.size += sizeof( segmented_arange_tuple );
-        } else {
-            sdata->o.mod->u3.d->arange.size += sizeof( flat_arange_tuple );
-        }
+        sdata->o.mod->u3.d->arange.size += ArangeTupleSize();
     }
 }
 
@@ -681,29 +734,40 @@ static void DwarfGenAddrAdd( segdata *sdata, offset delta, offset size,
         return;
     mod = sdata->o.mod;
     if( (mod->flags_mod & MOD_DBI_SEEN) == 0 ) {
-        if( FmtData.type & MK_SEGMENTED ) {
-            tuple->s.v2.length = size;
-            tup_size = sizeof( segmented_arange_tuple );
-            if( sdata->u.leader->class->flags & CLASS_STACK ) {
-                tuple->s.v2.length = StackSize;
-            } else if( sdata->u.leader->combine == COMBINE_STACK ) {
-                if( (LinkState & LS_DOSSEG_FLAG) == 0 ) {
-                    tuple->s.v2.length = StackSize;
-                }
-            }
-        } else {
-            tuple->f.length = size;
-            tup_size = sizeof( flat_arange_tuple );
-            if( sdata->u.leader->class->flags & CLASS_STACK ) {
-                tuple->f.length = StackSize;
-            } else if( sdata->u.leader->combine == COMBINE_STACK ) {
-                if( (LinkState & LS_DOSSEG_FLAG) == 0 ) {
-                    tuple->f.length = StackSize;
-                }
+        offset len = size;
+        if( sdata->u.leader->class->flags & CLASS_STACK ) {
+            len = StackSize;
+        } else if( sdata->u.leader->combine == COMBINE_STACK ) {
+            if( (LinkState & LS_DOSSEG_FLAG) == 0 ) {
+                len = StackSize;
             }
         }
-        PutInfo( mod->u3.d->arange.u.vm_ptr, tuple, tup_size );
-        mod->u3.d->arange.u.vm_ptr += tup_size;
+        if( FmtData.type & MK_16BIT ) {
+            if( FmtData.type & MK_SEGMENTED ) {
+                segmented_arange_tuple_16 t16;
+                t16.offset = (unsigned_16)tuple->s.v2.offset;
+                t16.segment = tuple->s.v2.segment;
+                t16.length = (unsigned_16)len;
+                PutInfo( mod->u3.d->arange.u.vm_ptr, &t16, sizeof( t16 ) );
+                mod->u3.d->arange.u.vm_ptr += sizeof( t16 );
+            } else {
+                flat_arange_tuple_16 t16;
+                t16.offset = (unsigned_16)tuple->f.offset;
+                t16.length = (unsigned_16)len;
+                PutInfo( mod->u3.d->arange.u.vm_ptr, &t16, sizeof( t16 ) );
+                mod->u3.d->arange.u.vm_ptr += sizeof( t16 );
+            }
+        } else {
+            if( FmtData.type & MK_SEGMENTED ) {
+                tuple->s.v2.length = len;
+                tup_size = sizeof( segmented_arange_tuple );
+            } else {
+                tuple->f.length = len;
+                tup_size = sizeof( flat_arange_tuple );
+            }
+            PutInfo( mod->u3.d->arange.u.vm_ptr, tuple, tup_size );
+            mod->u3.d->arange.u.vm_ptr += tup_size;
+        }
     }
     if( FmtData.type & MK_SEGMENTED ) {
         tuple->s.v2.offset = sdata->u.leader->seg_addr.off + delta;

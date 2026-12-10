@@ -79,7 +79,9 @@ static abbrev_data const abbrevInfo[] = {
             DW_AT_producer,             DW_FORM_string,
             DW_AT_identifier_case,      DW_FORM_udata,
             DW_AT_macro_info,           DW_FORM_data4,
-            DW_AT_base_types,           DW_FORM_ref_addr,
+            /* dwgen.c always emits 4 bytes (0 or CLIReloc4); DW_FORM_ref_addr
+             * is addr_size bytes in DWARF-2 (2 on 16-bit), which desyncs parsers. */
+            DW_AT_base_types,           DW_FORM_data4,
             DW_AT_WATCOM_memory_model,  DW_FORM_data1,
             DW_AT_WATCOM_references_start, DW_FORM_data4,
             0
