@@ -78,3 +78,14 @@ still unimplemented by design — `emu2` serves those in the test matrix.
 The RC759 XIOS Int 28h fn 19 "16 ms counter" is intentionally not
 emulated, because the real machine's XIOS does not maintain it either —
 self-timing programs must use T_SECONDS.
+
+## File and far-heap API fixes
+
+The CP/M-86 auxiliary clib now releases `M_ALLOC`-backed far-heap segments
+through BDOS `M_FREE`; it does not pass the loader-owned Extra group to
+`M_FREE`. `O_TRUNC` without `O_CREAT` now fails with `ENOENT` when the target
+does not exist. Direct `read`/`write` handles honor `O_TEXT` by translating
+CRLF while `__qread`/`__qwrite` remain raw for the stdio layer. CP/M 3 LRBC
+bounds text EOF scanning so zero-fill after the last data byte is not treated
+as file content. The focused `owcc -bcpm86` regression matrix passes in all
+five memory models, including text-I/O record-boundary cases.

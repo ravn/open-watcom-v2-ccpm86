@@ -52,6 +52,7 @@
 #define BD_SETDMASEG    51
 #define BD_GETTIME      105
 #define BD_MALLOC       128
+#define BD_MFREE        130
 
 /* Raw BDOS gateway: CL = function, DX = near offset/value, AL = status. */
 extern unsigned char _cpm_bdos( unsigned char fn, unsigned param );

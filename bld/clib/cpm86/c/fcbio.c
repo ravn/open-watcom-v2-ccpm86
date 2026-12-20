@@ -73,6 +73,7 @@ typedef struct {
     unsigned char   ateof;
     unsigned char   is_con;
     unsigned char   open_lrbc;
+    unsigned char   text_lf_pending;
 } dfile_t;
 
 static dfile_t __near       dfiles[DISK_MAX];
@@ -241,6 +242,7 @@ static long text_eof( dfile_t *fp )
 {
     long records;
     long last;
+    unsigned last_bytes;
     int  i;
 
     __cpm_set_dma();
@@ -253,7 +255,11 @@ static long text_eof( dfile_t *fp )
     last = records - 1;
     if( load_record( fp, last ) != 0 )
         return( records * SECT );
-    for( i = SECT; i > 0; i-- ) {
+    last_bytes = SECT;
+    /* LRBC excludes zero-filled bytes past the final record data. */
+    if( __cpm_os_has_lrbc() && fp->open_lrbc != 0xFF )
+        last_bytes = fp->open_lrbc == 0 ? SECT : fp->open_lrbc;
+    for( i = (int)last_bytes; i > 0; i-- ) {
         if( cpm_dma[i - 1] != CPM_EOF )
             break;
     }
@@ -340,6 +346,7 @@ _WCRTLINK int _sopen( const char *name, int mode, int shflag, ... )
         return( -1 );
     }
     fp = &dfiles[i];
+    fp->text_lf_pending = 0;
 
     if( is_console_name( name ) ) {
         acc = mode & (O_RDONLY | O_WRONLY | O_RDWR);
@@ -375,7 +382,7 @@ _WCRTLINK int _sopen( const char *name, int mode, int shflag, ... )
     fp->ateof     = 0;
     fp->open_lrbc = 0xFF;
 
-    if( __cpm_os_has_lrbc() && !fp->text )
+    if( __cpm_os_has_lrbc() )
         fp->fcb[FCB_LRBC] = 0xFF;
 
     if( mode & O_TRUNC ) {
@@ -384,6 +391,10 @@ _WCRTLINK int _sopen( const char *name, int mode, int shflag, ... )
                 lib_set_errno( EEXIST );
                 return( -1 );
             }
+        } else if( !(mode & O_CREAT)
+          && _cpm_fbdos( BD_SFIRST, (void __far *)&fp->fcb[0] ) == 0xFF ) {
+            lib_set_errno( ENOENT );
+            return( -1 );
         }
         _cpm_fbdos( BD_DELETE, (void __far *)&fp->fcb[0] );
         if( _cpm_fbdos( BD_MAKE, (void __far *)&fp->fcb[0] ) == 0xFF ) {
@@ -530,6 +541,17 @@ static void con_write( const unsigned char *in, unsigned len )
     }
 }
 
+static int store_record( dfile_t *fp, long rec )
+{
+    fcb_set_record( fp->fcb, rec );
+    __cpm_set_dma();
+    if( _cpm_fbdos( BD_WRITERND, (void __far *)&fp->fcb[0] ) != 0 )
+        return( -1 );
+    cache_fp = fp;
+    cache_rec = rec;
+    return( 0 );
+}
+
 int _WCNEAR __qwrite( int handle, const void *buffer, unsigned len )
 {
     const unsigned char *in;
@@ -568,12 +590,8 @@ int _WCNEAR __qwrite( int handle, const void *buffer, unsigned len )
         if( load_record( fp, rec ) < 0 )
             break;
         memcpy( &cpm_dma[off], in + total, n );
-        fcb_set_record( fp->fcb, rec );
-        __cpm_set_dma();
-        if( _cpm_fbdos( BD_WRITERND, (void __far *)&fp->fcb[0] ) != 0 )
+        if( store_record( fp, rec ) != 0 )
             break;
-        cache_fp = fp;
-        cache_rec = rec;
         total += n;
         fp->pos += n;
         if( fp->pos > fp->len )
@@ -588,12 +606,119 @@ int _WCNEAR __qwrite( int handle, const void *buffer, unsigned len )
 
 _WCRTLINK int read( int handle, void *buffer, unsigned len )
 {
-    return( __qread( handle, buffer, len ) );
+    dfile_t       *fp;
+    unsigned char *out;
+    unsigned       total;
+
+    fp = fd_to_file( handle );
+    if( fp == NULL || fp->is_con || !fp->text )
+        return( __qread( handle, buffer, len ) );
+
+    out = (unsigned char *)buffer;
+    total = 0;
+    while( total < len ) {
+        unsigned char ch;
+        int           rc;
+
+        rc = __qread( handle, &ch, 1 );
+        if( rc < 0 )
+            return( total == 0 ? rc : (int)total );
+        if( rc == 0 )
+            break;
+        if( ch == '\r' ) {
+            unsigned char next;
+
+            rc = __qread( handle, &next, 1 );
+            if( rc == 1 ) {
+                if( next == '\n' ) {
+                    ch = '\n';
+                } else {
+                    fp->pos--;
+                    fp->ateof = 0;
+                }
+            }
+        }
+        out[total++] = ch;
+    }
+    return( (int)total );
 }
 
 _WCRTLINK int write( int handle, const void *buffer, unsigned len )
 {
-    return( __qwrite( handle, buffer, len ) );
+    dfile_t             *fp;
+    const unsigned char *in;
+    unsigned char        translated[SECT];
+    unsigned              total;
+
+    fp = fd_to_file( handle );
+    if( fp == NULL || fp->is_con || !fp->text )
+        return( __qwrite( handle, buffer, len ) );
+
+    in = (const unsigned char *)buffer;
+    total = 0;
+    while( total < len ) {
+        unsigned      input_len = 0;
+        unsigned      output_len = 0;
+        unsigned char pending = fp->text_lf_pending;
+        int           written;
+
+        while( total + input_len < len ) {
+            unsigned char ch = in[total + input_len];
+
+            if( ch == '\n' && !pending ) {
+                if( output_len + 2 > SECT )
+                    break;
+                translated[output_len++] = '\r';
+            }
+            if( pending )
+                pending = 0;
+            translated[output_len++] = ch;
+            input_len++;
+            if( output_len == SECT )
+                break;
+        }
+
+        written = __qwrite( handle, translated, output_len );
+        if( written < 0 )
+            return( total == 0 ? written : (int)total );
+        if( (unsigned)written == output_len ) {
+            total += input_len;
+            fp->text_lf_pending = 0;
+            continue;
+        }
+
+        {
+            unsigned      consumed = 0;
+            unsigned      output_done = 0;
+            unsigned char pending_cr = 0;
+            pending = fp->text_lf_pending;
+
+            while( consumed < input_len ) {
+                unsigned char ch = in[total + consumed];
+
+                if( ch == '\n' && !pending ) {
+                    if( output_done >= (unsigned)written )
+                        break;
+                    output_done++;
+                    if( output_done >= (unsigned)written ) {
+                        pending_cr = 1;
+                        break;
+                    }
+                    output_done++;
+                } else {
+                    if( output_done >= (unsigned)written )
+                        break;
+                    output_done++;
+                }
+                consumed++;
+                pending = 0;
+            }
+            total += consumed;
+            fp->text_lf_pending = pending_cr;
+        }
+        break;
+    }
+    return( (int)total );
 }
 
 long _WCNEAR __lseek( int handle, long offset, int origin )

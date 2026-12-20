@@ -60,6 +60,11 @@ struct __cpm86_mpb {
     unsigned flags;
 };
 
+struct __cpm86_mfpb {
+    unsigned start;
+    unsigned pdadr;
+};
+
 static int      __cpm86_fh_dynamic = 0;
 static unsigned __cpm86_fh_last_paras = 0;
 static int      __cpm86_fh_fn128_seen = 0;
@@ -191,8 +196,17 @@ int __GrowSeg( __segment seg, unsigned int amount )
 
 int __FreeSeg( __segment seg )
 {
-    (void)seg;
-    return( -1 );
+    static struct __cpm86_mfpb __near mfpb;
+
+    /* The loader-owned Extra group is not an M_ALLOC segment. */
+    if( __cpm86_fh_dynamic != 1 )
+        return( -1 );
+
+    mfpb.start = (unsigned)seg;
+    mfpb.pdadr = 0;
+    if( _cpm_bdos( BD_MFREE, (unsigned)(void __near *)&mfpb ) != 0 )
+        return( -1 );
+    return( 0 );
 }
 
 static int only_one_bit( size_t x )
@@ -275,5 +289,6 @@ _WCRTLINK void_hptr halloc( long numb, size_t size )
 
 _WCRTLINK void hfree( void_hptr p )
 {
-    (void)p;
+    if( p != NULL )
+        __FreeSeg( _FP_SEG( p ) );
 }

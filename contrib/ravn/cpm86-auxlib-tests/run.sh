@@ -45,7 +45,7 @@ for model in s m c l h; do
         case "$test_name" in
             hfree)   expected='rounds=20 zeroed=1' ;;
             freeseg) expected='rounds=12 allocated=1 shrink=0' ;;
-            textio)  expected='text_write=1 binary_write=1 text_read=1 binary_read=1 stdio=1' ;;
+            textio)  expected='text_write=1 binary_write=1 text_read=1 binary_read=1 stdio=1 boundary_write=1 boundary_read=1' ;;
             o_trunc) expected='missing=1 existing=1 created=1' ;;
         esac
 
