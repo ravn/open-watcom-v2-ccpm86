@@ -55,6 +55,19 @@ New in this cycle:
   `cpm86run_unicorn.py` is the sole in-tree Python runner; disk/file I/O
   is covered by `emu2`. Documentation references updated accordingly.
 
+## Huge memory model (-mh)
+
+**`__PIA` / `__PIS` now in `clibl.lib`** (huge model uses `clibl.lib`).
+Watcom's huge memory model requires `__PIA` / `__PIS` (pointer-integer
+arithmetic — far-pointer normalization using the 12-bit real-mode
+`_HShift` constant) for programs that do pointer arithmetic on huge
+pointers. These symbols were previously absent from the library, causing
+huge-model `argv`-parsing programs to fail to link. `pia.obj` is now
+assembled and archived alongside `pts.obj` / `hshift.obj`.
+
+The test matrix is now **40 PASS / 0 FAIL / 2 SKIP** across all five
+models (s/m/c/l/h), up from 39/0/3.
+
 ## Scope of Unicorn runner
 
 `cpm86run_unicorn.py` is deliberately a **CPU + BDOS harness**, not a full
@@ -65,3 +78,14 @@ still unimplemented by design — `emu2` serves those in the test matrix.
 The RC759 XIOS Int 28h fn 19 "16 ms counter" is intentionally not
 emulated, because the real machine's XIOS does not maintain it either —
 self-timing programs must use T_SECONDS.
+
+## File and far-heap API fixes
+
+The CP/M-86 auxiliary clib now releases `M_ALLOC`-backed far-heap segments
+through BDOS `M_FREE`; it does not pass the loader-owned Extra group to
+`M_FREE`. `O_TRUNC` without `O_CREAT` now fails with `ENOENT` when the target
+does not exist. Direct `read`/`write` handles honor `O_TEXT` by translating
+CRLF while `__qread`/`__qwrite` remain raw for the stdio layer. CP/M 3 LRBC
+bounds text EOF scanning so zero-fill after the last data byte is not treated
+as file content. The focused `owcc -bcpm86` regression matrix passes in all
+five memory models, including text-I/O record-boundary cases.

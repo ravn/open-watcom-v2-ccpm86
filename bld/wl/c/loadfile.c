@@ -1287,7 +1287,7 @@ offset  WriteGroupLoadInitOnly( group_entry *group )
     info.repos     = false;
     info.copy      = false;
     info.grp_start = grp_start;
-    info.lastgrp   = NULL;
+    info.last_group = NULL;
     Ring2Lookup( group->leaders, DoGroupLeaderInitOnly, &info );
     return( PosLoad() - grp_start );
 }

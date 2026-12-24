@@ -262,11 +262,12 @@ echo "==> Layer 1: long mul/div helpers (%ld, lseek arithmetic)"
 "$WASM" -m$MODEL -0 -i="$B/watcom/h" "$B/clib/cgsupp/a/i4m.asm" -fo=i4m.obj
 "$WASM" -m$MODEL -0 -i="$B/watcom/h" "$B/clib/cgsupp/a/i4d.asm" -fo=i4d.obj
 
-echo "==> Layer 1: huge-pointer compare/subtract (__PTS/__PTC -- Info-ZIP ZIPSPLIT)"
-# pts.asm's csnorm.inc lives under cgsupp/h; it externs _HShift (the huge shift
-# byte) which our port supplies via hshift.asm (real-mode = 12). Pulled ON DEMAND
-# only by programs that compare `char huge *` pointers (ZIPSPLIT does; the other
-# Info-ZIP binaries do not).
+echo "==> Layer 1: huge-pointer arithmetic/compare/subtract (__PIA/__PTS/__PTC)"
+# pia.asm: __PIA/__PIS -- add/subtract integer to/from far pointer; needed by
+# programs compiled -mh (huge model) that do pointer arithmetic. Externs _HShift.
+# pts.asm: __PTS/__PTC -- compare/subtract far pointers (Info-ZIP ZIPSPLIT).
+# hshift.asm provides _HShift = 12 (real-mode CP/M-86 paragraph shift).
+"$WASM" -m$MODEL -0 -i="$B/watcom/h" -i="$B/clib/cgsupp/h" "$B/clib/cgsupp/a/pia.asm" -fo=pia.obj
 "$WASM" -m$MODEL -0 -i="$B/watcom/h" -i="$B/clib/cgsupp/h" "$B/clib/cgsupp/a/pts.asm" -fo=pts.obj
 "$WASM" -m$MODEL -0 "$SRC/port/hshift.asm" -fo=hshift.obj
 
@@ -350,7 +351,7 @@ rm -f clibcpm.lib
     +strncat.obj +strstr.obj +strlwr.obj +asctime.obj +rand.obj +fmemset.obj \
     +memchr.obj +div.obj \
     +itoa.obj +ltoa.obj +lltoa.obj +alphabet.obj +wctomb.obj \
-    +atoi.obj +atol.obj +pts.obj +hshift.obj +strtol.obj +strtok.obj +setbits.obj +bits.obj +toupper.obj +setvbuf.obj \
+    +atoi.obj +atol.obj +pia.obj +pts.obj +hshift.obj +strtol.obj +strtok.obj +setbits.obj +bits.obj +toupper.obj +setvbuf.obj \
     +prtf.obj +noefgfmt.obj \
     +printf.obj +fprintf.obj +fprtf.obj +fputc.obj +fputs.obj +puts.obj \
     +putchar.obj +getchar.obj +gets.obj \
