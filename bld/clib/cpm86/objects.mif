@@ -16,9 +16,9 @@
 !inject setenvcpm.obj   d16
 
 # cgsupp pointer-arithmetic and pointer-conversion support (huge/large model)
-!inject pia.obj         d16
-!inject ptc.obj         d16
-!inject pts.obj         d16
+!inject "$(clib_dir)/cgsupp/library/$(system).$(processor)/$(model)/pia.obj" d16
+!inject "$(clib_dir)/cgsupp/library/$(system).$(processor)/$(model)/ptc.obj" d16
+!inject "$(clib_dir)/cgsupp/library/$(system).$(processor)/$(model)/pts.obj" d16
 
 !include ../../../../objlist.mif
 
